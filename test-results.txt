@@ -1,0 +1,135 @@
+Python 3.13.5
+
+test_all_errors (test_mini_validator.TestMiniValidator.test_all_errors) ... ok
+test_autovalidation (test_mini_validator.TestMiniValidator.test_autovalidation) ... ok
+test_collections (test_mini_validator.TestMiniValidator.test_collections) ... ok
+test_custom_rule (test_mini_validator.TestMiniValidator.test_custom_rule) ... ok
+test_defaults (test_mini_validator.TestMiniValidator.test_defaults) ... ok
+test_literals_unions_and_any (test_mini_validator.TestMiniValidator.test_literals_unions_and_any) ... ok
+test_loose_nested (test_mini_validator.TestMiniValidator.test_loose_nested) ... ok
+test_missing_vs_null (test_mini_validator.TestMiniValidator.test_missing_vs_null) ... ok
+test_no_mutation (test_mini_validator.TestMiniValidator.test_no_mutation) ... ok
+test_recursive_cycle_and_shared_values (test_mini_validator.TestMiniValidator.test_recursive_cycle_and_shared_values) ... ok
+test_runtime_nested_requires_instance (test_mini_validator.TestMiniValidator.test_runtime_nested_requires_instance) ... ok
+test_strict_types (test_mini_validator.TestMiniValidator.test_strict_types) ... ok
+test_type_guard (test_mini_validator.TestMiniValidator.test_type_guard) ... ok
+test_unsupported_schema (test_mini_validator.TestMiniValidator.test_unsupported_schema) ... ok
+test_valid_instance (test_mini_validator.TestMiniValidator.test_valid_instance) ... ok
+test_elements_before_container_constraints (tests.test_collections.TestCollections.test_elements_before_container_constraints) ... ok
+test_empty_collections (tests.test_collections.TestCollections.test_empty_collections) ... ok
+test_fixed_tuple (tests.test_collections.TestCollections.test_fixed_tuple) ... ok
+test_list_and_tuple_distinct (tests.test_collections.TestCollections.test_list_and_tuple_distinct) ... ok
+test_list_length (tests.test_collections.TestCollections.test_list_length) ... ok
+test_nested_lists (tests.test_collections.TestCollections.test_nested_lists) ... ok
+test_record_keys_and_values (tests.test_collections.TestCollections.test_record_keys_and_values) ... ok
+test_record_nested (tests.test_collections.TestCollections.test_record_nested) ... ok
+test_record_paths_escaped (tests.test_collections.TestCollections.test_record_paths_escaped) ... ok
+test_unparameterized_collections (tests.test_collections.TestCollections.test_unparameterized_collections) ... ok
+test_variadic_tuple (tests.test_collections.TestCollections.test_variadic_tuple) ... ok
+test_constructor_error_aggregation (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_constructor_error_aggregation) ... ok
+test_constructor_keeps_actual_type (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_constructor_keeps_actual_type) ... ok
+test_custom_post_init_needs_no_super (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_custom_post_init_needs_no_super) ... ok
+test_default_checked_when_instantiated (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_default_checked_when_instantiated) ... ok
+test_frozen_and_replace (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_frozen_and_replace) ... ok
+test_frozen_is_shallow (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_frozen_is_shallow) ... ok
+test_instance_validation_does_not_accept_dict_fields (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_instance_validation_does_not_accept_dict_fields) ... ok
+test_nested_runtime_requires_instance_even_loose (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_nested_runtime_requires_instance_even_loose) ... ok
+test_shape_is_not_type_guard (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_shape_is_not_type_guard) ... ok
+test_type_guard_validates_constraints (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_type_guard_validates_constraints) ... ok
+test_checks_are_not_called_on_bad_types (tests.test_decorator.TestDecorator.test_checks_are_not_called_on_bad_types) ... ok
+test_custom_init_final_validation (tests.test_decorator.TestDecorator.test_custom_init_final_validation) ... ok
+test_custom_init_non_none_rejected (tests.test_decorator.TestDecorator.test_custom_init_non_none_rejected) ... ok
+test_derived_fields_checked_after_hook (tests.test_decorator.TestDecorator.test_derived_fields_checked_after_hook) ... ok
+test_explicit_super_calls_original_hook_once (tests.test_decorator.TestDecorator.test_explicit_super_calls_original_hook_once) ... ok
+test_identity_signature_slots_and_idempotency (tests.test_decorator.TestDecorator.test_identity_signature_slots_and_idempotency) ... ok
+test_inherited_hook_and_child_fields (tests.test_decorator.TestDecorator.test_inherited_hook_and_child_fields) ... ok
+test_overridden_hook_no_super_needed_for_validation (tests.test_decorator.TestDecorator.test_overridden_hook_no_super_needed_for_validation) ... ok
+test_post_init_mutation_detected (tests.test_decorator.TestDecorator.test_post_init_mutation_detected) ... ok
+test_post_init_relation_standard (tests.test_decorator.TestDecorator.test_post_init_relation_standard) ... ok
+test_precheck_before_user_hook (tests.test_decorator.TestDecorator.test_precheck_before_user_hook) ... ok
+test_undecorated_child_not_guaranteed (tests.test_decorator.TestDecorator.test_undecorated_child_not_guaranteed) ... ok
+test_uninitialized_field_fails_final_check (tests.test_decorator.TestDecorator.test_uninitialized_field_fails_final_check) ... ok
+test_validate_does_not_call_post_init (tests.test_decorator.TestDecorator.test_validate_does_not_call_post_init) ... ok
+test_wrong_order_non_dataclass_typeddict_and_init_false (tests.test_decorator.TestDecorator.test_wrong_order_non_dataclass_typeddict_and_init_false) ... ok
+test_bad_bounds_and_check (tests.test_hardening.TestHardening.test_bad_bounds_and_check) ... ok
+test_bad_schema_even_without_values (tests.test_hardening.TestHardening.test_bad_schema_even_without_values) ... ok
+test_closed_schema_rejected_if_available (tests.test_hardening.TestHardening.test_closed_schema_rejected_if_available) ... skipped 'closed/extra_items require a newer Python'
+test_initvar_and_protocol_rejected (tests.test_hardening.TestHardening.test_initvar_and_protocol_rejected) ... ok
+test_invalid_annotation_forward_name (tests.test_hardening.TestHardening.test_invalid_annotation_forward_name) ... ok
+test_invalid_root_options (tests.test_hardening.TestHardening.test_invalid_root_options) ... ok
+test_limits_fail_closed (tests.test_hardening.TestHardening.test_limits_fail_closed) ... ok
+test_literal_and_union_builtin_compatibility (tests.test_hardening.TestHardening.test_literal_and_union_builtin_compatibility) ... ok
+test_nonfinite (tests.test_hardening.TestHardening.test_nonfinite) ... ok
+test_require_and_root_options (tests.test_hardening.TestHardening.test_require_and_root_options) ... ok
+test_schema_depth_limit (tests.test_hardening.TestHardening.test_schema_depth_limit) ... ok
+test_shape_validation_does_not_instantiate (tests.test_hardening.TestHardening.test_shape_validation_does_not_instantiate) ... ok
+test_default_fields_when_present_are_checked (tests.test_objects.TestObjects.test_default_fields_when_present_are_checked) ... ok
+test_defaults_do_not_fill_input (tests.test_objects.TestObjects.test_defaults_do_not_fill_input) ... ok
+test_explicit_null_not_missing (tests.test_objects.TestObjects.test_explicit_null_not_missing) ... ok
+test_init_false_and_classvar_not_input_fields (tests.test_objects.TestObjects.test_init_false_and_classvar_not_input_fields) ... ok
+test_loose_is_not_constructor (tests.test_objects.TestObjects.test_loose_is_not_constructor) ... ok
+test_loose_list_items (tests.test_objects.TestObjects.test_loose_list_items) ... ok
+test_loose_missing_and_invalid_still_fail (tests.test_objects.TestObjects.test_loose_missing_and_invalid_still_fail) ... ok
+test_loose_scope_is_local (tests.test_objects.TestObjects.test_loose_scope_is_local) ... ok
+test_loose_unknown_ignored_not_removed (tests.test_objects.TestObjects.test_loose_unknown_ignored_not_removed) ... ok
+test_missing_and_invalid_fields (tests.test_objects.TestObjects.test_missing_and_invalid_fields) ... ok
+test_missing_instance_attribute (tests.test_objects.TestObjects.test_missing_instance_attribute) ... ok
+test_nested_error_paths (tests.test_objects.TestObjects.test_nested_error_paths) ... ok
+test_shape_and_instance (tests.test_objects.TestObjects.test_shape_and_instance) ... ok
+test_subclass_instance_only_schema_fields (tests.test_objects.TestObjects.test_subclass_instance_only_schema_fields) ... ok
+test_unknown_keys_strict (tests.test_objects.TestObjects.test_unknown_keys_strict) ... ok
+test_any (tests.test_primitives.TestPrimitives.test_any) ... ok
+test_float_special_values_rejected (tests.test_primitives.TestPrimitives.test_float_special_values_rejected) ... ok
+test_invalid_constraints (tests.test_primitives.TestPrimitives.test_invalid_constraints) ... ok
+test_length_inclusive_unicode (tests.test_primitives.TestPrimitives.test_length_inclusive_unicode) ... ok
+test_literals_strict_equality (tests.test_primitives.TestPrimitives.test_literals_strict_equality) ... ok
+test_multiple_constraints_order (tests.test_primitives.TestPrimitives.test_multiple_constraints_order) ... ok
+test_no_coercion (tests.test_primitives.TestPrimitives.test_no_coercion) ... ok
+test_pattern_fullmatch_and_repeat (tests.test_primitives.TestPrimitives.test_pattern_fullmatch_and_repeat) ... ok
+test_primitive_success (tests.test_primitives.TestPrimitives.test_primitive_success) ... ok
+test_range_inclusive (tests.test_primitives.TestPrimitives.test_range_inclusive) ... ok
+test_all_python_examples (tests.test_readme.TestReadme.test_all_python_examples) ... ok
+test_any_does_not_traverse_cycles (tests.test_security.TestSecurity.test_any_does_not_traverse_cycles) ... ok
+test_custom_rule_is_trusted_not_sandboxed (tests.test_security.TestSecurity.test_custom_rule_is_trusted_not_sandboxed) ... ok
+test_errors_do_not_include_input_values (tests.test_security.TestSecurity.test_errors_do_not_include_input_values) ... ok
+test_ignored_extra_does_not_run_constraints (tests.test_security.TestSecurity.test_ignored_extra_does_not_run_constraints) ... ok
+test_key_paths_may_expose_input_keys (tests.test_security.TestSecurity.test_key_paths_may_expose_input_keys) ... ok
+test_no_mutation_success_or_failure (tests.test_security.TestSecurity.test_no_mutation_success_or_failure) ... ok
+test_record_special_keys_are_plain_data (tests.test_security.TestSecurity.test_record_special_keys_are_plain_data) ... ok
+test_schema_guided_cycle (tests.test_security.TestSecurity.test_schema_guided_cycle) ... ok
+test_shape_cycle (tests.test_security.TestSecurity.test_shape_cycle) ... ok
+test_shared_reference_is_not_cycle (tests.test_security.TestSecurity.test_shared_reference_is_not_cycle) ... ok
+test_special_keys_strict_and_loose (tests.test_security.TestSecurity.test_special_keys_strict_and_loose) ... ok
+test_dataclass_contains_typed_dict (tests.test_typed_dict.TestTypedDict.test_dataclass_contains_typed_dict) ... ok
+test_functional_syntax (tests.test_typed_dict.TestTypedDict.test_functional_syntax) ... ok
+test_inherited_and_postponed_qualifiers (tests.test_typed_dict.TestTypedDict.test_inherited_and_postponed_qualifiers) ... ok
+test_no_dataclass_impersonation (tests.test_typed_dict.TestTypedDict.test_no_dataclass_impersonation) ... ok
+test_readonly_qualifier (tests.test_typed_dict.TestTypedDict.test_readonly_qualifier) ... ok
+test_recursive_and_local_loose (tests.test_typed_dict.TestTypedDict.test_recursive_and_local_loose) ... ok
+test_require_failure_aggregates (tests.test_typed_dict.TestTypedDict.test_require_failure_aggregates) ... ok
+test_required_and_optional (tests.test_typed_dict.TestTypedDict.test_required_and_optional) ... ok
+test_strict_loose_and_identity (tests.test_typed_dict.TestTypedDict.test_strict_loose_and_identity) ... ok
+test_fresh_issue_list (tests.test_union_and_api.TestUnionAndAPI.test_fresh_issue_list) ... ok
+test_invalid_schemas (tests.test_union_and_api.TestUnionAndAPI.test_invalid_schemas) ... ok
+test_optional (tests.test_union_and_api.TestUnionAndAPI.test_optional) ... ok
+test_predicate_error_propagates (tests.test_union_and_api.TestUnionAndAPI.test_predicate_error_propagates) ... ok
+test_predicate_must_return_true (tests.test_union_and_api.TestUnionAndAPI.test_predicate_must_return_true) ... ok
+test_predicate_only_after_base_success (tests.test_union_and_api.TestUnionAndAPI.test_predicate_only_after_base_success) ... ok
+test_public_api (tests.test_union_and_api.TestUnionAndAPI.test_public_api) ... ok
+test_union_branches (tests.test_union_and_api.TestUnionAndAPI.test_union_branches) ... ok
+test_union_shapes (tests.test_union_and_api.TestUnionAndAPI.test_union_shapes) ... ok
+test_union_short_circuit (tests.test_union_and_api.TestUnionAndAPI.test_union_short_circuit) ... ok
+
+----------------------------------------------------------------------
+Ran 119 tests in 0.235s
+
+OK (skipped=1)
+
+Name                Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------------------
+mini_validator.py     324      2    174      2    99%   155, 174
+---------------------------------------------------------------
+TOTAL                 324      2    174      2    99%
+
+Static type checks: NOT RUN. mypy and pyright are not installed; package installation failed in this environment.
+CI is configured for mypy, Pyright and Python 3.11–3.15. Other Python versions are not verified locally.
