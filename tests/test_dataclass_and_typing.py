@@ -14,7 +14,7 @@ class User:
 @validated
 @dataclass(frozen=True)
 class Group:
-    users: tuple[Annotated[User, Loose], ...]
+    users: tuple[User, ...]
 
 
 @validated
@@ -55,7 +55,7 @@ class TestDataclassAndTyping(unittest.TestCase):
 
     def test_shape_is_not_type_guard(self):
         raw = {'id': 1, 'name': 'a'}
-        self.assertEqual(validate(User, raw), [])
+        self.assertEqual(validate(User, raw), [{"path": "$", "code": "type"}])
         self.assertFalse(is_valid(raw, User))
         self.assertTrue(is_valid(User(**raw), User))
 
@@ -73,7 +73,7 @@ class TestDataclassAndTyping(unittest.TestCase):
         self.assertIsInstance(ctx.exception, ValueError)
         self.assertEqual(str(ctx.exception), '$.id: range; $.name: length')
 
-    def test_nested_runtime_requires_instance_even_loose(self):
+    def test_nested_runtime_requires_instance(self):
         with self.assertRaises(ValidationError) as ctx:
             Group(({'id': 1, 'name': 'a'},))
         self.assertEqual(ctx.exception.issues, [{'path': '$.users[0]', 'code': 'type'}])
@@ -99,7 +99,7 @@ class TestDataclassAndTyping(unittest.TestCase):
         self.assertFalse(is_valid(value, MutableContents))
 
     def test_default_checked_when_instantiated(self):
-        self.assertEqual(validate(InvalidDefault, {}), [])
+        self.assertEqual(validate(InvalidDefault, {}), [{"path": "$", "code": "type"}])
         with self.assertRaises(ValidationError):
             InvalidDefault()
 

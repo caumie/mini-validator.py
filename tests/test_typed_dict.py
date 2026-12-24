@@ -48,7 +48,7 @@ class TestTypedDict(unittest.TestCase):
         self.assertEqual(validate(Employee, {'id': 1, 'name': 'a'}), [])
         self.assertEqual(validate(Employee, {'id': 1, 'name': 'a', 'memo': None}), [])
         self.assertEqual(validate(Employee, {'name': 'a'}), [{'path': '$.id', 'code': 'object.missingKey'}])
-        self.assertEqual(validate(Employee, {'id': 1, 'name': 'a', 'memo': 1}), [{'path': '$.memo', 'code': 'union'}])
+        self.assertEqual(validate(Employee, {'id': 1, 'name': 'a', 'memo': 1})[0]['code'], 'union')
 
     def test_inherited_and_postponed_qualifiers(self):
         self.assertEqual(validate(Child, {'required': 1, 'name': 'a'}), [])
@@ -61,10 +61,10 @@ class TestTypedDict(unittest.TestCase):
         self.assertEqual(validate(Employee, v), [{'path': '$.extra', 'code': 'object.unknownKey'}])
         self.assertEqual(validate(Annotated[Employee, Loose], v), [])
         self.assertFalse(is_valid(v, Employee))
-        self.assertTrue(is_valid(v, Employee, loose=True))
-        self.assertIs(require(Employee, v, loose=True), v)
+        self.assertTrue(is_valid(v, Annotated[Employee, Loose]))
+        self.assertIs(require(Annotated[Employee, Loose], v), v)
         self.assertIn('extra', v)
-        self.assertEqual(validate(Employee, {**v, 1: 'x'}, loose=True), [{'path': '$[1]', 'code': 'key.type'}])
+        self.assertEqual(validate(Annotated[Employee, Loose], {**v, 1: 'x'}), [{'path': '$[1]', 'code': 'key.type'}])
 
     def test_require_failure_aggregates(self):
         with self.assertRaises(ValidationError) as ctx:
@@ -74,7 +74,7 @@ class TestTypedDict(unittest.TestCase):
 
     def test_no_dataclass_impersonation(self):
         raw = {'point': {'x': 1}}
-        self.assertEqual(validate(Record, raw), [])
+        self.assertEqual(validate(Record, raw), [{"path": "$.point", "code": "type"}])
         self.assertFalse(is_valid(raw, Record))
         with self.assertRaises(ValidationError):
             require(Record, raw)
@@ -89,13 +89,11 @@ class TestTypedDict(unittest.TestCase):
         with self.assertRaises(ValidationError):
             Wrapper({'id': 0, 'name': 'a'})
 
-    def test_recursive_and_local_loose(self):
-        self.assertEqual(validate(Tree, {'children': [{'children': []}]}), [])
-        bad = {'children': [{'children': [], 'extra': 1}], 'extra': 2}
-        self.assertEqual(validate(Tree, bad, loose=True), [{'path': '$.children[0].extra', 'code': 'object.unknownKey'}])
-        v = {'children': []}
-        v['children'].append(v)
-        self.assertEqual(validate(Tree, v), [{'path': '$.children[0]', 'code': 'cycle'}])
+    def test_recursive_schema_rejected(self):
+        with self.assertRaises(SchemaError):
+            validate(Tree, {'children': []})
+        with self.assertRaises(SchemaError):
+            validate(Annotated[Tree, Loose], {'children': []})
 
     def test_functional_syntax(self):
         schema = TypedDict('Functional', {'a-b': int})

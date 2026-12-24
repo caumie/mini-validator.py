@@ -19,12 +19,20 @@ class TestHardening(unittest.TestCase):
         self.assertEqual(validate(float, -0.0), [])
 
     def test_bad_schema_even_without_values(self):
-        for schema, value in [(list[set[int]], []), (dict[str, set[int]], {}), (int | set[int], 1),
-                              (list[int, str], []), (dict[str], {}), (Literal[1.0], 1.0),
-                              (list[Annotated[str, Range(0, 2)]], []), (Annotated[int, Length(1, 3)], 1),
-                              (Annotated[int, Pattern('x')], 1), (Annotated[Any, Range(0, 1)], 0)]:
+        for schema, value in [(list[set[int, str]], []), (dict[str, set[int, str]], {}),
+                              (int | set[int, str], 1), (list[int, str], []),
+                              (dict[str], {}), (Literal[1.0], 1.0), (list[Annotated[int, Loose]], [])]:
             with self.subTest(schema=schema), self.assertRaises(SchemaError):
                 validate(schema, value)
+
+    def test_constraint_definition_errors_are_python_errors(self):
+        self.assertEqual(validate(list[Annotated[str, Range(0, 2)]], []), [])
+        for schema, value in [(Annotated[str, Range(0, 2)], 'x'),
+                              (Annotated[int, Length(1, 3)], 1),
+                              (Annotated[int, Pattern('x')], 1)]:
+            with self.assertRaises(TypeError):
+                validate(schema, value)
+        self.assertEqual(validate(Annotated[Any, Range(0, 1)], 0), [])
 
     def test_bad_bounds_and_check(self):
         for pair in [(math.nan, 1), (0, math.inf), (Decimal('sNaN'), 1), (True, 2)]:
@@ -36,33 +44,31 @@ class TestHardening(unittest.TestCase):
             Check(None)
 
     def test_limits_fail_closed(self):
-        self.assertEqual(validate(list[list[int]], [[1]], max_depth=1)[0]['code'], 'limit.depth')
-        self.assertEqual(validate(list[int], list(range(100)), max_nodes=5)[0]['code'], 'limit.nodes')
-        self.assertEqual(validate(list[int], ['x'] * 5, max_issues=2)[0]['code'], 'limit.issues')
-        self.assertEqual(len(validate(list[int], ['x'] * 2, max_issues=2)), 2)
-        self.assertEqual(validate(list[int] | list[str], ['x'] * 5, max_issues=2)[0]['code'], 'limit.issues')
-        for kwargs in [{'max_nodes':0}, {'max_issues':False}, {'max_depth':101}]:
-            with self.assertRaises(ValueError):
-                validate(int, 1, **kwargs)
+        self.assertEqual(validate(list[int], [1] * 100_000)[0]['code'], 'limit.nodes')
+        self.assertEqual(validate(list[int], ['x'] * 1001), [{'path': '$', 'code': 'limit.issues'}])
+        self.assertEqual(len(validate(list[int], ['x'] * 1000)), 1000)
+        self.assertEqual(validate(list[int] | list[str], ['x'] * 1001), [])
+        self.assertEqual(validate(list[int] | list[str], [1] * 100_000)[0]['code'], 'limit.nodes')
 
     def test_require_and_root_options(self):
         self.assertEqual(require(int, 3), 3)
         self.assertFalse(is_valid('3', int))
         self.assertEqual(validate(Annotated[int, Range(1, 5)], 3), [])
         self.assertEqual(validate(Annotated[int, Range(1, 5)], 0)[0]["code"], "range")
-        for schema in [Any, list[int], int | str]:
-            with self.assertRaises(SchemaError):
-                require(schema, 1)
-        with self.assertRaises(SchemaError):
+        self.assertEqual(require(Any, 1), 1)
+        self.assertEqual(require(int | str, 1), 1)
+        with self.assertRaises(ValidationError):
+            require(list[int], 1)
+        with self.assertRaises(TypeError):
             validate(int, 1, loose=True)
 
-    def test_initvar_and_protocol_rejected(self):
+    def test_initvar_and_protocol(self):
         @validated
         @dataclass
         class Bad:
             init: InitVar[int]
-        with self.assertRaises(SchemaError):
-            Bad(1)
+        self.assertIsInstance(Bad(1), Bad)
+        self.assertIsInstance(Bad("x"), Bad)
         class P(Protocol):
             def f(self): ...
         with self.assertRaises(SchemaError):
@@ -82,7 +88,7 @@ class TestHardening(unittest.TestCase):
             x: int
             def __post_init__(self):
                 calls.append(self)
-        self.assertEqual(validate(D, {'x': 1}), [])
+        self.assertEqual(validate(D, {'x': 1}), [{'path': '$', 'code': 'type'}])
         self.assertEqual(calls, [])
 
     def test_schema_depth_limit(self):
@@ -95,15 +101,17 @@ class TestHardening(unittest.TestCase):
     def test_literal_and_union_builtin_compatibility(self):
         self.assertEqual(validate(Annotated[Literal['a', 'ab'], Length(2, 3)], 'a'), [{'path': '$', 'code': 'length'}])
         self.assertEqual(validate(Annotated[int | float, Range(0, 10)], 1.0), [])
-        with self.assertRaises(SchemaError):
-            validate(Annotated[int | str, Range(0, 10)], 1)
+        self.assertEqual(validate(Annotated[int | str, Range(0, 10)], 1), [])
+        with self.assertRaises(TypeError):
+            validate(Annotated[int | str, Range(0, 10)], "x")
         class Data(TypedDict):
             a: int
         self.assertEqual(validate(Annotated[Data, Length(2, 3)], {'a': 1}), [{'path': '$', 'code': 'length'}])
 
-    def test_invalid_root_options(self):
-        with self.assertRaises(SchemaError):
-            validate(int, 1, loose=1)
+    def test_removed_options_are_rejected(self):
+        for kwargs in [{'loose': True}, {'max_nodes': 5}, {'max_depth': 5}, {'max_issues': 5}]:
+            with self.assertRaises(TypeError):
+                validate(int, 1, **kwargs)
 
     def test_closed_schema_rejected_if_available(self):
         try:

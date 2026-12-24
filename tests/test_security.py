@@ -2,7 +2,7 @@ import copy
 import json
 import unittest
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated, Any, TypedDict
 from mini_validator import validate, Loose, Pattern, Check
 
 
@@ -11,8 +11,7 @@ class Node:
     next: 'Node | None' = None
 
 
-@dataclass
-class Payload:
+class Payload(TypedDict):
     values: list[dict[str, int]]
 
 
@@ -38,23 +37,22 @@ class TestSecurity(unittest.TestCase):
         self.assertEqual(validate(dict[str, int], value), [])
 
     def test_ignored_extra_does_not_run_constraints(self):
-        @dataclass
-        class Empty:
+        class Empty(TypedDict):
             pass
         cyclic = []
         cyclic.append(cyclic)
         self.assertEqual(validate(Annotated[Empty, Loose], {'extra': cyclic}), [])
 
-    def test_schema_guided_cycle(self):
-        node = Node()
-        node.next = node
-        # Union intentionally hides branch-specific issues.
-        self.assertEqual(validate(Node, node), [{'path': '$.next', 'code': 'union'}])
+    def test_recursive_schema_rejected_even_for_acyclic_data(self):
+        from mini_validator import SchemaError
+        for value in (Node(), Node(Node())):
+            with self.assertRaises(SchemaError):
+                validate(Node, value)
 
-    def test_shape_cycle(self):
-        value = {}
-        value['next'] = value
-        self.assertEqual(validate(Node, value), [{'path': '$.next', 'code': 'union'}])
+    def test_cycle_in_finite_schema_fails_as_type_error(self):
+        value = []
+        value.append(value)
+        self.assertEqual(validate(list[int], value), [{'path': '$[0]', 'code': 'type'}])
 
     def test_shared_reference_is_not_cycle(self):
         value = {'values': [{'x': 1}]}

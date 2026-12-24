@@ -1,21 +1,32 @@
-"""MiniValidator: non-coercing runtime validation (Python 3.11+, stdlib only)."""
-from dataclasses import MISSING, InitVar, dataclass, fields, is_dataclass
-from decimal import Decimal
+"""Small, strict runtime validation of standard Python types. Python 3.11+."""
+from dataclasses import dataclass, fields, is_dataclass
 from datetime import date, datetime
-from collections.abc import Sized
+from decimal import Decimal
 from enum import Enum
 from functools import wraps
+from itertools import islice
 import math
 import re
 from types import UnionType
 import typing
-from typing import (Annotated, Any, Callable, Literal, NotRequired,
-                    Required, Tuple, TypeGuard, TypeVar, TypedDict, Union,
-                    cast, get_args, get_origin, get_type_hints, is_typeddict)
+from typing import (TYPE_CHECKING, Annotated, Any, Callable, Literal, NotRequired,
+                    Required, TypeGuard, TypeVar, TypedDict, Union, cast,
+                    get_args, get_origin, get_type_hints, is_typeddict)
 
-__all__ = ["validate", "is_valid", "require", "validated", "ValidationError",
-           "SchemaError", "Issue", "Loose", "Check", "Length", "Range", "Pattern"]
+if TYPE_CHECKING:
+    from typing_extensions import TypeForm
+else:
+    TypeForm = getattr(typing, "TypeForm", typing.Type)
+
+__all__ = ["validated", "validate", "require", "is_valid", "Check", "Length",
+           "Range", "Pattern", "Loose", "StrictFloat", "Issue", "ValidationError", "SchemaError"]
 T = TypeVar("T")
+_MAX_DEPTH, _MAX_NODES, _MAX_ISSUES = 64, 100_000, 1_000
+_COLLECTIONS = (list, dict, tuple, set, frozenset)
+_EXACT = (int, bool, str, bytes, Decimal, date, datetime, *_COLLECTIONS)
+_UNIONS = (Union, UnionType)
+_QUALIFIERS = (Required, NotRequired, getattr(typing, "ReadOnly", None))
+_ALIAS = getattr(typing, "TypeAliasType", ())
 
 
 class Issue(TypedDict):
@@ -30,381 +41,290 @@ class ValidationError(ValueError):
 
 
 class SchemaError(TypeError):
-    """Invalid or unsupported schema, not an invalid input value."""
+    """Unsupported or malformed type declaration."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Check:
     predicate: Callable[[Any], bool]
     code: str = "check"
-    _kind: str = ""  # internal marker for built-in rule compatibility
 
-    def __post_init__(self) -> None:
-        if not callable(self.predicate) or not isinstance(self.code, str) or not self.code:
-            raise SchemaError("Check needs a callable and nonempty code")
-
-
-def Length(minimum: int, maximum: int) -> Check:
-    if type(minimum) is not int or type(maximum) is not int or not 0 <= minimum <= maximum:
-        raise ValueError("invalid length bounds")
-    return Check(lambda v: minimum <= len(v) <= maximum, "length", "length")
+    def __post_init__(self):
+        if not callable(self.predicate) or type(self.code) is not str or not self.code:
+            raise SchemaError("Check needs a callable and a nonempty code")
 
 
-def Range(minimum: int | float | Decimal, maximum: int | float | Decimal) -> Check:
-    if not all(_finite(v) and type(v) in (int, float, Decimal) for v in (minimum, maximum)) or not minimum <= maximum:
-        raise ValueError("invalid range bounds")
-    return Check(lambda v: minimum <= v <= maximum, "range", "range")
+def _finite(v):
+    return math.isfinite(v) if type(v) is float else v.is_finite() if type(v) is Decimal else True
+
+
+def _bounds(lo, hi, valid):
+    if (lo is None and hi is None or
+            any(v is not None and not valid(v) for v in (lo, hi)) or
+            lo is not None and hi is not None and lo > hi):
+        raise ValueError("invalid bounds")
+
+
+def _between(v, minimum, maximum):
+    return (minimum is None or minimum <= v) and (maximum is None or v <= maximum)
+
+
+def Range(minimum: int | float | Decimal | None = None,
+          maximum: int | float | Decimal | None = None) -> Check:
+    _bounds(minimum, maximum, lambda v: type(v) in (int, float, Decimal) and _finite(v))
+    return Check(lambda v: _between(v, minimum, maximum), "range")
+
+
+def Length(minimum: int | None = None, maximum: int | None = None) -> Check:
+    _bounds(minimum, maximum, lambda v: type(v) is int and v >= 0)
+    return Check(lambda v: _between(len(v), minimum, maximum), "length")
 
 
 def Pattern(pattern: str) -> Check:
     regex = re.compile(pattern)
-    return Check(lambda v: regex.fullmatch(v) is not None, "pattern", "pattern")
+    return Check(lambda v: regex.fullmatch(v) is not None, "pattern")
+
+
+_EXACT_FLOAT = Check(lambda v: type(v) is float, "type")
+StrictFloat = Annotated[float, _EXACT_FLOAT]
 
 
 class Loose:
-    """Annotated marker: ignore unknown dictionary keys locally."""
+    """Annotated marker: permit extra string keys on this TypedDict only."""
 
 
-def _finite(v: Any) -> bool:
-    if isinstance(v, float):
-        return math.isfinite(v)
-    if isinstance(v, Decimal):
-        return v.is_finite()
-    return True
+def _parts(schema):
+    """Unwrap non-generic aliases and metadata, without compiling a new schema."""
+    metadata = []
+    for _ in range(_MAX_DEPTH):
+        if get_origin(schema) is Annotated:
+            schema, *extra = get_args(schema)
+            metadata[:0] = extra
+        elif isinstance(schema, _ALIAS):
+            if schema.__type_params__:
+                raise SchemaError("generic type alias is unsupported")
+            try:
+                schema = schema.__value__
+            except NameError as exc:
+                raise SchemaError("unresolved type alias") from exc
+        else:
+            return schema, get_origin(schema), get_args(schema), metadata
+    raise SchemaError("cyclic or excessively deep type alias")
 
 
-def _issue(path: str, code: str) -> Issue:
-    return {"path": path, "code": code}
-
-
-def _key(path: str, key: Any) -> str:
-    return f"{path}.{key}" if isinstance(key, str) and key.isidentifier() else f"{path}[{key!r}]"
-
-
-# Each validation uses a private schema cache; no persistent state or stale schemas.
-_QUALIFIERS = (Required, NotRequired) + ((getattr(typing, "ReadOnly"),) if hasattr(typing, "ReadOnly") else ())
-
-
-def _unwrap_field(hint: Any, required: bool) -> tuple[Any, bool]:
+def _field(hint, required):
     origin = get_origin(hint)
-    if origin in _QUALIFIERS:
-        if origin is Required:
-            required = True
-        elif origin is NotRequired:
-            required = False
-        return _unwrap_field(get_args(hint)[0], required)
+    if origin is not None and origin in _QUALIFIERS:
+        required = True if origin is Required else False if origin is NotRequired else required
+        return _field(get_args(hint)[0], required)
     if origin is Annotated:
         base, *metadata = get_args(hint)
-        base, required = _unwrap_field(base, required)
+        base, required = _field(base, required)
         return Annotated[base, *metadata], required
     return hint, required
 
 
-@dataclass
-class _Node:
-    schema: Any
-    origin: Any = None
-    args: tuple[Any, ...] = ()
-    children: tuple["_Node", ...] = ()
-    rules: tuple[Check, ...] = ()
-    loose: bool = False
-    bare_tuple: bool = False
-    kind: str = ""
-    members: tuple[tuple[str, "_Node", bool, bool], ...] = ()  # name, node, required, init
-
-
-class _Compiler:
-    def __init__(self, max_depth: int, max_nodes: int):
-        self.cache: dict[int, _Node] = {}
-        self.max_depth, self.max_nodes = max_depth, max_nodes
-
-    def compile(self, schema: Any, depth: int = 0) -> _Node:
-        if id(schema) in self.cache:
-            return self.cache[id(schema)]
-        if depth > self.max_depth or len(self.cache) >= self.max_nodes:
-            raise SchemaError("schema complexity limit exceeded")
-        node = _Node(schema)
-        self.cache[id(schema)] = node  # permits recursive schemas
-        base = schema
-        metadata: list[Any] = []
-        if get_origin(base) is Annotated:
-            base, *metadata = get_args(base)
-        origin, args = get_origin(base), get_args(base)
-        node.origin, node.args = origin, args
-        node.bare_tuple = base is Tuple
-        for item in metadata:
-            if item is Loose:
-                node.loose = True
-            elif isinstance(item, Check):
-                node.rules += (item,)
-            else:
-                raise SchemaError(f"unsupported Annotated metadata: {item!r}")
-        child = lambda s: self.compile(s, depth + 1)
-        if base is Any:
-            node.kind = "any"
-        elif base is None or base is type(None):
-            node.kind = "none"
-        elif origin in (Union, UnionType, list, dict, tuple):
-            node.kind = "collection"
-            if origin is list and not (base is typing.List or len(args) == 1):
-                raise SchemaError("list needs one type argument")
-            if origin is dict and not (base is typing.Dict or len(args) == 2):
-                raise SchemaError("dict needs two type arguments")
-            if origin in (Union, UnionType):
-                if not args:
-                    raise SchemaError("empty union")
-                node.children = tuple(child(s) for s in args)
-            elif origin is tuple and len(args) == 2 and args[1] is Ellipsis:
-                node.children = (child(args[0]),)
-            else:
-                node.children = tuple(child(s) for s in args)
-        elif origin is Literal:
-            if not args or not all(type(v) in (int, str, bool, bytes, type(None)) or isinstance(v, Enum) for v in args):
-                raise SchemaError("unsupported Literal values")
-            node.kind = "literal"
-        elif is_typeddict(base) or (isinstance(base, type) and is_dataclass(base)):
-            node.kind = "typed_dict" if is_typeddict(base) else "dataclass"
-            node.args = (base,)
-            try:
-                hints = get_type_hints(base, include_extras=True)
-            except Exception as exc:
-                raise SchemaError(f"cannot resolve annotations for {base!r}") from exc
-            if node.kind == "typed_dict":
-                if getattr(base, "__closed__", False) or getattr(base, "__extra_items__", None) not in (None, getattr(typing, "NoExtraItems", None)):
-                    raise SchemaError("TypedDict closed/extra_items not supported; use Loose for extra keys")
-                required_keys = base.__required_keys__
-                members = []
-                for name, hint in hints.items():
-                    hint, required = _unwrap_field(hint, name in required_keys)
-                    members.append((name, child(hint), required, True))
-                node.members = tuple(members)
-            else:
-                if any(h is InitVar or isinstance(h, InitVar) for h in hints.values()):
-                    raise SchemaError("dataclass InitVar is not supported")
-                node.members = tuple((f.name, child(hints[f.name]),
-                                      f.default is MISSING and f.default_factory is MISSING, f.init)
-                                     for f in fields(base))
-        elif origin is None and isinstance(base, type):
-            node.kind = "class"
-            node.args = (base,)
-            if getattr(base, "_is_protocol", False):
-                raise SchemaError("Protocol is not supported")
-        else:
-            raise SchemaError(f"unsupported schema: {schema!r}")
-        if node.loose and node.kind not in ("dataclass", "typed_dict"):
-            raise SchemaError("Loose requires a dataclass or TypedDict")
-        for rule in node.rules:
-            if isinstance(rule, Check) and rule._kind and not _compatible(node, rule._kind):
-                raise SchemaError(f"{rule.code} is incompatible with this schema")
-        return node
-
-
-def _compatible(node: _Node, kind: str) -> bool:
-    if node.kind == "collection" and node.origin in (Union, UnionType):
-        return all(_compatible(c, kind) for c in node.children)
-    if node.kind == "literal":
-        types = tuple(type(v) for v in node.args)
-    elif node.kind == "class":
-        types = (node.args[0],)
-    elif node.kind == "collection":
-        types = (node.origin,)
-    elif node.kind == "typed_dict":
-        types = (dict,)
-    else:
-        return False
-    if kind == "range":
-        return all(t in (int, float, Decimal) for t in types)
-    if kind == "pattern":
-        return all(issubclass(t, str) for t in types)
-    return all(issubclass(t, Sized) for t in types)
+def _key(path, key):
+    if type(key) is str:
+        if len(key) <= 100 and key.isidentifier():
+            return f"{path}.{key}"
+        return f"{path}[{key[:100]!r}{'...' if len(key) > 100 else ''}]"
+    if type(key) is int and key.bit_length() <= 256:
+        return f"{path}[{key}]"
+    return f"{path}[<key>]"  # never invoke user-defined repr/str
 
 
 class _Limit(Exception):
-    def __init__(self, path: str, code: str):
-        self.issue = _issue(path, code)
+    pass
 
 
-class _Runner:
-    def __init__(self, max_depth: int, max_nodes: int, max_issues: int, *, initial: bool = False):
-        self.max_depth, self.remaining, self.max_issues = max_depth, max_nodes, max_issues
-        self.active: set[tuple[int, int]] = set()
-        self.initial = initial
+class _Run:
+    def __init__(self):
+        self.steps = 0
+        self.members = {}  # resolved field hints, only for this validation call
 
-    def tick(self, path: str) -> None:
-        self.remaining -= 1
-        if self.remaining < 0:
+    def tick(self, path, depth):
+        self.steps += 1
+        if depth > _MAX_DEPTH:
+            raise _Limit(path, "limit.depth")
+        if self.steps > _MAX_NODES:
             raise _Limit(path, "limit.nodes")
 
-    def add(self, issues: list[Issue], new: list[Issue], path: str) -> None:
-        if len(issues) + len(new) > self.max_issues:
-            raise _Limit(path, "limit.issues")
-        issues.extend(new)
-
-    def visit(self, n: _Node, v: Any, p: str, shape: bool, depth: int = 0) -> list[Issue]:
-        self.tick(p)
-        if depth > self.max_depth:
-            raise _Limit(p, "limit.depth")
-        pair = (id(n), id(v))
-        if pair in self.active:
-            return [_issue(p, "cycle")]
-        self.active.add(pair)
-        try:
-            issues = self.base(n, v, p, shape, depth)
-            if not issues:
-                for rule in n.rules:
-                    self.tick(p)
-                    if rule.predicate(v) is not True:
-                        self.add(issues, [_issue(p, rule.code)], p)
-            return issues
-        finally:
-            self.active.remove(pair)
-
-    def base(self, n: _Node, v: Any, p: str, shape: bool, depth: int) -> list[Issue]:
-        issues: list[Issue] = []
-        error = lambda code: [_issue(p, code)]
-        def visit(node: _Node, value: Any, path: str, allow_shape: bool = shape) -> list[Issue]:
-            return self.visit(node, value, path, allow_shape, depth + 1)
-        def add(new: list[Issue]) -> None:
-            self.add(issues, new, p)
-        if n.kind == "any":
-            return []
-        if n.kind == "none":
-            return [] if v is None else error("type")
-        if n.kind == "literal":
-            return [] if any(type(v) is type(x) and v == x for x in n.args) else error("literal")
-        if n.kind == "class":
-            base = n.args[0]
-            matches = type(v) is base if base in (str, int, float, bool, bytes, Decimal, date, datetime) else isinstance(v, base)
-            if not matches:
-                return error("type")
-            return [] if base not in (float, Decimal) or _finite(v) else error("finite")
-        if n.kind == "collection":
-            origin, args, children = n.origin, n.args, n.children
-            if origin in (Union, UnionType):
-                return [] if any(not visit(c, v, p) for c in children) else error("union")
-            if not isinstance(v, origin):
-                return error("type")
-            if origin is list and children:
-                for i, item in enumerate(v):
-                    add(visit(children[0], item, f"{p}[{i}]"))
-            elif origin is dict and children:
-                for key, item in v.items():
-                    path = _key(p, key)
-                    add([_issue(i["path"], "key." + i["code"]) for i in visit(children[0], key, path)])
-                    add(visit(children[1], item, path))
-            elif origin is tuple:
-                if not args:
-                    return [] if n.bare_tuple or not v else error("length")
-                repeat = len(args) == 2 and args[1] is Ellipsis
-                if not repeat and len(children) != len(v):
-                    return error("length")
-                for i, item in enumerate(v):
-                    add(visit(children[0] if repeat else children[i], item, f"{p}[{i}]"))
-            return issues
-        base = n.args[0]
-        instance = n.kind == "dataclass" and isinstance(v, base)
-        if not instance and not (isinstance(v, dict) and (shape or n.kind == "typed_dict")):
-            return error("type")
-        members = tuple(m for m in n.members if m[3] or (instance and not (self.initial and depth == 0)))
-        names = {m[0] for m in members}
-        if not instance:
-            for key in v:
-                self.tick(p)
-                if not isinstance(key, str):
-                    add([_issue(_key(p, key), "key.type")])
-                elif not n.loose and key not in names:
-                    add([_issue(_key(p, key), "object.unknownKey")])
-        for name, child, required, _ in members:
-            self.tick(p)
-            path = _key(p, name)
-            if instance:
-                if not hasattr(v, name):
-                    add([_issue(path, "object.missingKey")])
-                    continue
-                item = getattr(v, name)
-            elif name in v:
-                item = v[name]
+    def fields(self, schema):
+        if schema not in self.members:
+            try:
+                hints = get_type_hints(schema, include_extras=True)
+            except (NameError, TypeError) as exc:
+                raise SchemaError("cannot resolve annotations") from exc
+            if is_typeddict(schema):
+                if (getattr(schema, "__closed__", False) or
+                    getattr(schema, "__extra_items__", None) not in (None, getattr(typing, "NoExtraItems", None))):
+                    raise SchemaError("closed/extra_items are unsupported; use Loose")
+                result = {n: _field(h, n in schema.__required_keys__) for n, h in hints.items()}
             else:
-                if required:
-                    add([_issue(path, "object.missingKey")])
-                continue
-            add(visit(child, item, path, shape and not instance))
-        return issues
+                try:
+                    result = {f.name: (hints[f.name], True) for f in fields(schema)}
+                except KeyError as exc:
+                    raise SchemaError("missing dataclass field annotation") from exc
+            self.members[schema] = result
+        return self.members[schema]
+
+    def scan(self, schema, active=(), depth=0):
+        """Reject unsupported schemas even if the input is empty or a union matches early."""
+        self.tick("$", depth)
+        base, origin, args, metadata = _parts(schema)
+        if id(base) in active:
+            raise SchemaError("recursive type declarations are unsupported")
+        if any(m is Loose for m in metadata) and not is_typeddict(base):
+            raise SchemaError("Loose requires a TypedDict")
+        if any(m is _EXACT_FLOAT for m in metadata) and base is not float:
+            raise SchemaError("StrictFloat requires float")
+        children = ()
+        if origin is Literal:
+            if not args or not all(type(v) in (int, str, bool, bytes, type(None)) or isinstance(v, Enum) for v in args):
+                raise SchemaError("unsupported Literal")
+        elif origin in (*_COLLECTIONS, *_UNIONS):
+            bare = base in (typing.List, typing.Dict, typing.Tuple, typing.Set, typing.FrozenSet)
+            if not bare and ((origin in (list, set, frozenset) and len(args) != 1) or
+                             (origin is dict and len(args) != 2)):
+                raise SchemaError("invalid collection type arguments")
+            children = args[:1] if origin is tuple and len(args) == 2 and args[1] is Ellipsis else args
+        elif is_typeddict(base) or isinstance(base, type) and is_dataclass(base):
+            children = (h for h, _ in self.fields(base).values())
+        elif not (base is Any or base is None or origin is None and isinstance(base, type)
+                  and not getattr(base, "_is_protocol", False)):
+            raise SchemaError("unsupported type declaration")
+        for child in children:
+            self.scan(child, (*active, id(base)), depth + 1)
+
+    def visit(self, schema, value, path="$", depth=0, prefix=""):
+        self.tick(path, depth)
+        base, origin, args, metadata = _parts(schema)
+        def issue(code):
+            return {"path": path, "code": prefix + code}
+        def child(hint, v, p, pre=prefix):
+            return self.visit(hint, v, p, depth + 1, pre)
+        if origin in _UNIONS:
+            if all(next(child(h, value, path), None) is not None for h in args):
+                yield issue("union")
+                return
+        elif origin is Literal:
+            if not any(type(value) is type(v) and (value is v if isinstance(v, Enum) else value == v) for v in args):
+                yield issue("literal")
+                return
+        elif base is not Any:
+            if is_typeddict(base):
+                ok = type(value) is dict
+            elif base is None:
+                ok = value is None
+            elif base is float:
+                ok = type(value) is int or type(value) is float
+            elif origin in _COLLECTIONS or base in _EXACT:
+                ok = type(value) is (origin or base)
+            elif is_dataclass(base):
+                ok = any(base is c for c in type.__getattribute__(type(value), "__mro__"))
+            else:
+                ok = issubclass(type(value), base)
+            if not ok:
+                yield issue("type")
+                return
+            if base in (float, Decimal) and not _finite(value):
+                yield issue("finite")
+                return
+            if any(m is _EXACT_FLOAT for m in metadata) and type(value) is not float:
+                yield issue("type")
+                return
+            failed = False
+            for error in self.contents(base, origin, args, metadata, value, path, depth, prefix, child):
+                failed = True
+                yield error
+            if failed:
+                return
+        for rule in metadata:
+            if isinstance(rule, Check) and rule is not _EXACT_FLOAT and rule.predicate(value) is not True:
+                yield issue(rule.code)
+
+    def contents(self, base, origin, args, metadata, value, path, depth, prefix, child):
+        if origin is dict and args:
+            for k, v in value.items():
+                p = _key(path, k)
+                yield from child(args[0], k, p, prefix + "key.")
+                yield from child(args[1], v, p)
+        elif origin in (list, tuple, set, frozenset) and (args or base == tuple[()]):
+            repeat = origin is not tuple or len(args) == 2 and args[1] is Ellipsis
+            if not repeat and len(value) != len(args):
+                yield {"path": path, "code": prefix + "length"}
+                return
+            for i, v in enumerate(value):
+                p = f"{path}{{{i}}}" if origin in (set, frozenset) else f"{path}[{i}]"
+                yield from child(args[0] if repeat else args[i], v, p)
+        elif is_typeddict(base) or is_dataclass(base):
+            members = self.fields(base)
+            mapping = is_typeddict(base)
+            if mapping:
+                known = {}
+                for k, v in value.items():
+                    self.tick(path, depth)
+                    if type(k) is not str:
+                        yield {"path": _key(path, k), "code": prefix + "key.type"}
+                    elif k in members:
+                        known[k] = v
+                    elif not any(m is Loose for m in metadata):
+                        yield {"path": _key(path, k), "code": prefix + "object.unknownKey"}
+            for name, (hint, required) in members.items():
+                self.tick(path, depth)
+                p = _key(path, name)
+                try:
+                    v = known[name] if mapping else getattr(value, name)
+                except (KeyError, AttributeError):
+                    if required:
+                        yield {"path": p, "code": prefix + "object.missingKey"}
+                else:
+                    yield from child(hint, v, p)
 
 
-def _run(schema: Any, value: object, shape: bool, max_depth: int, max_nodes: int, max_issues: int,
-         loose: bool = False, *, initial: bool = False) -> list[Issue]:
-    if type(loose) is not bool:
-        raise SchemaError("loose must be bool")
-    if loose:
-        schema = Annotated[schema, Loose]
-    if (type(max_depth) is not int or not 0 <= max_depth <= 100
-            or type(max_nodes) is not int or max_nodes < 1
-            or type(max_issues) is not int or max_issues < 1):
-        raise ValueError("invalid validation limits (max_depth: 0..100; others: positive integers)")
-    node = _Compiler(100, 10000).compile(schema)
+def validate(schema: Any, value: object) -> list[Issue]:
+    """Return issues without changing the input. Empty means valid."""
+    run = _Run()
     try:
-        return _Runner(max_depth, max_nodes, max_issues, initial=initial).visit(node, value, "$", shape)
+        run.scan(schema)
     except _Limit as exc:
-        return [exc.issue]
+        raise SchemaError("schema complexity limit exceeded") from exc
+    run.steps = 0
+    try:
+        issues = list(islice(run.visit(schema, value), _MAX_ISSUES + 1))
+        return issues if len(issues) <= _MAX_ISSUES else [{"path": "$", "code": "limit.issues"}]
+    except _Limit as exc:
+        path, code = exc.args
+        return [{"path": path, "code": code}]
 
 
-def validate(schema: Any, value: object, *, max_depth: int = 64,
-             max_nodes: int = 100000, max_issues: int = 1000,
-             loose: bool = False) -> list[Issue]:
-    """Check as-is; dataclass schemas also accept constructor-shaped dictionaries."""
-    return _run(schema, value, True, max_depth, max_nodes, max_issues, loose)
+def is_valid(value: object, schema: TypeForm[T]) -> TypeGuard[T]:
+    return not validate(schema, value)
 
 
-def is_valid(value: object, schema: type[T], *, max_depth: int = 64,
-             max_nodes: int = 100000, max_issues: int = 1000,
-             loose: bool = False) -> TypeGuard[T]:
-    """Narrow actual classes/TypedDicts; do not mistake dicts for dataclasses."""
-    if not isinstance(schema, type) or schema is Any:
-        raise SchemaError("is_valid requires a class or TypedDict; use validate for type expressions")
-    return not _run(schema, value, False, max_depth, max_nodes, max_issues, loose)
-
-
-def require(schema: type[T], value: object, *, max_depth: int = 64,
-            max_nodes: int = 100000, max_issues: int = 1000,
-            loose: bool = False) -> T:
-    """Return the original checked value with its static type, or raise."""
-    if not isinstance(schema, type) or schema is Any:
-        raise SchemaError("require requires a class or TypedDict; use validate for type expressions")
-    issues = _run(schema, value, False, max_depth, max_nodes, max_issues, loose)
+def require(schema: TypeForm[T], value: object) -> T:
+    issues = validate(schema, value)
     if issues:
         raise ValidationError(issues)
     return cast(T, value)
 
 
 def validated(cls: type[T]) -> type[T]:
-    """Add constructor validation to a standard dataclass. Apply above @dataclass."""
+    """Apply above @dataclass. Check finished instances, not initialization."""
     if not isinstance(cls, type) or not is_dataclass(cls) or "__dataclass_fields__" not in vars(cls):
         raise SchemaError("@validated must be above @dataclass")
     if vars(cls).get("_mini_validator_applied", False):
         return cls
     if "__init__" not in vars(cls):
-        raise SchemaError("@validated requires a dataclass with its own __init__")
-    original_init = cls.__init__
-    post_init = getattr(cls, "__post_init__", None)
-    if post_init is not None:
-        # Check constructor fields before user comparisons; derived fields may
-        # not exist yet. The final pass checks the entire finished instance.
-        @wraps(post_init)
-        def checked_post_init(self: T, *args: Any, **kwargs: Any) -> None:
-            issues = _run(cls, self, False, 64, 100000, 1000, initial=True)
-            if issues:
-                raise ValidationError(issues)
-            post_init(self, *args, **kwargs)
-        setattr(cls, "__post_init__", checked_post_init)
-
-    @wraps(original_init)
-    def checked_init(self: T, *args: Any, **kwargs: Any) -> None:
-        result = original_init(self, *args, **kwargs)
-        if result is not None:
+        raise SchemaError("@validated requires its own __init__")
+    original = cls.__init__
+    @wraps(original)
+    def init(self, *args, **kwargs):
+        if original(self, *args, **kwargs) is not None:
             raise TypeError("__init__() must return None")
-        require(cls, self)
-
-    setattr(cls, "__init__", checked_init)
+        if type(self) is cls:
+            require(cls, self)
+    setattr(cls, "__init__", init)
     setattr(cls, "_mini_validator_applied", True)
     return cls

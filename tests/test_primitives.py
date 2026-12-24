@@ -24,7 +24,7 @@ class TestPrimitives(unittest.TestCase):
 
     def test_no_coercion(self):
         for schema, value in [(int, True), (int, 1.0), (int, '1'),
-                              (int, IntChild(1)), (float, 1), (float, '1.0'),
+                              (int, IntChild(1)), (float, '1.0'),
                               (bool, 1), (bool, 'true'), (str, b'x'),
                               (bytes, 'x'), (None, ''), (Color, 'red')]:
             with self.subTest(schema=schema, value=value):

@@ -16,3 +16,11 @@ def checks(raw: object) -> None:
     employee = require(Employee, raw)
     invalid: str = employee['id']  # EXPECT_ERROR
     Item('not an integer')  # EXPECT_ERROR
+
+
+def composite_checks(raw: object) -> None:
+    employees = require(list[Employee], raw)
+    wrong: str = employees[0]['id']  # EXPECT_ERROR
+    employees.append({'id': 'bad'})  # EXPECT_ERROR
+    mixed = require(int | str, raw)
+    number: int = mixed  # EXPECT_ERROR

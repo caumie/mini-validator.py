@@ -29,14 +29,13 @@ class TestDecorator(unittest.TestCase):
         with self.assertRaises(ValueError):
             replace(period, start=date(2027, 1, 1))
 
-    def test_precheck_before_user_hook(self):
-        with self.assertRaises(ValidationError) as ctx:
+    def test_python_hook_error_propagates_before_validation(self):
+        with self.assertRaises(TypeError):
             Period('bad', date(2026, 1, 1))
-        self.assertEqual(ctx.exception.issues, [{'path': '$.start', 'code': 'type'}])
 
     def test_validate_does_not_call_post_init(self):
         a, b = date(2026, 1, 1), date(2026, 2, 1)
-        self.assertEqual(validate(Period, {'start': b, 'end': a}), [])
+        self.assertEqual(validate(Period, {'start': b, 'end': a}), [{'path': '$', 'code': 'type'}])
         fake = object.__new__(Period)
         object.__setattr__(fake, 'start', b)
         object.__setattr__(fake, 'end', a)
@@ -94,7 +93,7 @@ class TestDecorator(unittest.TestCase):
         self.assertEqual(seen, [1])
         with self.assertRaises(ValidationError):
             Child(1, 'bad')
-        self.assertEqual(seen, [1])
+        self.assertEqual(seen, [1, 1])
 
     def test_overridden_hook_no_super_needed_for_validation(self):
         @validated
@@ -198,7 +197,7 @@ class TestDecorator(unittest.TestCase):
             Item('bad')
         self.assertEqual(calls, [])
         Item(1)
-        self.assertEqual(calls, [1, 1])
+        self.assertEqual(calls, [1])
 
     def test_custom_init_non_none_rejected(self):
         @validated

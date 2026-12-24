@@ -1,5 +1,12 @@
+MiniValidator Small — local verification
+=======================================
 Python 3.13.5
 
+  330 mini_validator.py
+  199 README.md
+  529 total
+
+Runtime regression suite:
 test_all_errors (test_mini_validator.TestMiniValidator.test_all_errors) ... ok
 test_autovalidation (test_mini_validator.TestMiniValidator.test_autovalidation) ... ok
 test_collections (test_mini_validator.TestMiniValidator.test_collections) ... ok
@@ -9,7 +16,7 @@ test_literals_unions_and_any (test_mini_validator.TestMiniValidator.test_literal
 test_loose_nested (test_mini_validator.TestMiniValidator.test_loose_nested) ... ok
 test_missing_vs_null (test_mini_validator.TestMiniValidator.test_missing_vs_null) ... ok
 test_no_mutation (test_mini_validator.TestMiniValidator.test_no_mutation) ... ok
-test_recursive_cycle_and_shared_values (test_mini_validator.TestMiniValidator.test_recursive_cycle_and_shared_values) ... ok
+test_recursive_schema_rejected_and_shared_values_accepted (test_mini_validator.TestMiniValidator.test_recursive_schema_rejected_and_shared_values_accepted) ... ok
 test_runtime_nested_requires_instance (test_mini_validator.TestMiniValidator.test_runtime_nested_requires_instance) ... ok
 test_strict_types (test_mini_validator.TestMiniValidator.test_strict_types) ... ok
 test_type_guard (test_mini_validator.TestMiniValidator.test_type_guard) ... ok
@@ -33,7 +40,7 @@ test_default_checked_when_instantiated (tests.test_dataclass_and_typing.TestData
 test_frozen_and_replace (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_frozen_and_replace) ... ok
 test_frozen_is_shallow (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_frozen_is_shallow) ... ok
 test_instance_validation_does_not_accept_dict_fields (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_instance_validation_does_not_accept_dict_fields) ... ok
-test_nested_runtime_requires_instance_even_loose (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_nested_runtime_requires_instance_even_loose) ... ok
+test_nested_runtime_requires_instance (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_nested_runtime_requires_instance) ... ok
 test_shape_is_not_type_guard (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_shape_is_not_type_guard) ... ok
 test_type_guard_validates_constraints (tests.test_dataclass_and_typing.TestDataclassAndTyping.test_type_guard_validates_constraints) ... ok
 test_checks_are_not_called_on_bad_types (tests.test_decorator.TestDecorator.test_checks_are_not_called_on_bad_types) ... ok
@@ -46,7 +53,7 @@ test_inherited_hook_and_child_fields (tests.test_decorator.TestDecorator.test_in
 test_overridden_hook_no_super_needed_for_validation (tests.test_decorator.TestDecorator.test_overridden_hook_no_super_needed_for_validation) ... ok
 test_post_init_mutation_detected (tests.test_decorator.TestDecorator.test_post_init_mutation_detected) ... ok
 test_post_init_relation_standard (tests.test_decorator.TestDecorator.test_post_init_relation_standard) ... ok
-test_precheck_before_user_hook (tests.test_decorator.TestDecorator.test_precheck_before_user_hook) ... ok
+test_python_hook_error_propagates_before_validation (tests.test_decorator.TestDecorator.test_python_hook_error_propagates_before_validation) ... ok
 test_undecorated_child_not_guaranteed (tests.test_decorator.TestDecorator.test_undecorated_child_not_guaranteed) ... ok
 test_uninitialized_field_fails_final_check (tests.test_decorator.TestDecorator.test_uninitialized_field_fails_final_check) ... ok
 test_validate_does_not_call_post_init (tests.test_decorator.TestDecorator.test_validate_does_not_call_post_init) ... ok
@@ -54,12 +61,13 @@ test_wrong_order_non_dataclass_typeddict_and_init_false (tests.test_decorator.Te
 test_bad_bounds_and_check (tests.test_hardening.TestHardening.test_bad_bounds_and_check) ... ok
 test_bad_schema_even_without_values (tests.test_hardening.TestHardening.test_bad_schema_even_without_values) ... ok
 test_closed_schema_rejected_if_available (tests.test_hardening.TestHardening.test_closed_schema_rejected_if_available) ... skipped 'closed/extra_items require a newer Python'
-test_initvar_and_protocol_rejected (tests.test_hardening.TestHardening.test_initvar_and_protocol_rejected) ... ok
+test_constraint_definition_errors_are_python_errors (tests.test_hardening.TestHardening.test_constraint_definition_errors_are_python_errors) ... ok
+test_initvar_and_protocol (tests.test_hardening.TestHardening.test_initvar_and_protocol) ... ok
 test_invalid_annotation_forward_name (tests.test_hardening.TestHardening.test_invalid_annotation_forward_name) ... ok
-test_invalid_root_options (tests.test_hardening.TestHardening.test_invalid_root_options) ... ok
 test_limits_fail_closed (tests.test_hardening.TestHardening.test_limits_fail_closed) ... ok
 test_literal_and_union_builtin_compatibility (tests.test_hardening.TestHardening.test_literal_and_union_builtin_compatibility) ... ok
 test_nonfinite (tests.test_hardening.TestHardening.test_nonfinite) ... ok
+test_removed_options_are_rejected (tests.test_hardening.TestHardening.test_removed_options_are_rejected) ... ok
 test_require_and_root_options (tests.test_hardening.TestHardening.test_require_and_root_options) ... ok
 test_schema_depth_limit (tests.test_hardening.TestHardening.test_schema_depth_limit) ... ok
 test_shape_validation_does_not_instantiate (tests.test_hardening.TestHardening.test_shape_validation_does_not_instantiate) ... ok
@@ -91,21 +99,33 @@ test_range_inclusive (tests.test_primitives.TestPrimitives.test_range_inclusive)
 test_all_python_examples (tests.test_readme.TestReadme.test_all_python_examples) ... ok
 test_any_does_not_traverse_cycles (tests.test_security.TestSecurity.test_any_does_not_traverse_cycles) ... ok
 test_custom_rule_is_trusted_not_sandboxed (tests.test_security.TestSecurity.test_custom_rule_is_trusted_not_sandboxed) ... ok
+test_cycle_in_finite_schema_fails_as_type_error (tests.test_security.TestSecurity.test_cycle_in_finite_schema_fails_as_type_error) ... ok
 test_errors_do_not_include_input_values (tests.test_security.TestSecurity.test_errors_do_not_include_input_values) ... ok
 test_ignored_extra_does_not_run_constraints (tests.test_security.TestSecurity.test_ignored_extra_does_not_run_constraints) ... ok
 test_key_paths_may_expose_input_keys (tests.test_security.TestSecurity.test_key_paths_may_expose_input_keys) ... ok
 test_no_mutation_success_or_failure (tests.test_security.TestSecurity.test_no_mutation_success_or_failure) ... ok
 test_record_special_keys_are_plain_data (tests.test_security.TestSecurity.test_record_special_keys_are_plain_data) ... ok
-test_schema_guided_cycle (tests.test_security.TestSecurity.test_schema_guided_cycle) ... ok
-test_shape_cycle (tests.test_security.TestSecurity.test_shape_cycle) ... ok
+test_recursive_schema_rejected_even_for_acyclic_data (tests.test_security.TestSecurity.test_recursive_schema_rejected_even_for_acyclic_data) ... ok
 test_shared_reference_is_not_cycle (tests.test_security.TestSecurity.test_shared_reference_is_not_cycle) ... ok
 test_special_keys_strict_and_loose (tests.test_security.TestSecurity.test_special_keys_strict_and_loose) ... ok
+test_any_explicitly_does_not_check_contents (tests.test_small.TestSmall.test_any_explicitly_does_not_check_contents) ... ok
+test_container_subclasses_cannot_hide_items (tests.test_small.TestSmall.test_container_subclasses_cannot_hide_items) ... ok
+test_custom_child_calls_base_init_only_checks_finished_child (tests.test_small.TestSmall.test_custom_child_calls_base_init_only_checks_finished_child) ... ok
+test_dataclass_class_spoof_rejected (tests.test_small.TestSmall.test_dataclass_class_spoof_rejected) ... ok
+test_hostile_key_repr_never_used (tests.test_small.TestSmall.test_hostile_key_repr_never_used) ... ok
+test_large_keys_have_bounded_paths (tests.test_small.TestSmall.test_large_keys_have_bounded_paths) ... ok
+test_limits_consistent_across_apis (tests.test_small.TestSmall.test_limits_consistent_across_apis) ... ok
+test_missing_field_annotation_is_schema_error (tests.test_small.TestSmall.test_missing_field_annotation_is_schema_error) ... ok
+test_post_init_is_not_replaced (tests.test_small.TestSmall.test_post_init_is_not_replaced) ... ok
+test_strict_float_metadata_misuse (tests.test_small.TestSmall.test_strict_float_metadata_misuse) ... ok
+test_unresolved_type_alias (tests.test_small.TestSmall.test_unresolved_type_alias) ... ok
+test_user_exception_propagates_unchanged (tests.test_small.TestSmall.test_user_exception_propagates_unchanged) ... ok
 test_dataclass_contains_typed_dict (tests.test_typed_dict.TestTypedDict.test_dataclass_contains_typed_dict) ... ok
 test_functional_syntax (tests.test_typed_dict.TestTypedDict.test_functional_syntax) ... ok
 test_inherited_and_postponed_qualifiers (tests.test_typed_dict.TestTypedDict.test_inherited_and_postponed_qualifiers) ... ok
 test_no_dataclass_impersonation (tests.test_typed_dict.TestTypedDict.test_no_dataclass_impersonation) ... ok
 test_readonly_qualifier (tests.test_typed_dict.TestTypedDict.test_readonly_qualifier) ... ok
-test_recursive_and_local_loose (tests.test_typed_dict.TestTypedDict.test_recursive_and_local_loose) ... ok
+test_recursive_schema_rejected (tests.test_typed_dict.TestTypedDict.test_recursive_schema_rejected) ... ok
 test_require_failure_aggregates (tests.test_typed_dict.TestTypedDict.test_require_failure_aggregates) ... ok
 test_required_and_optional (tests.test_typed_dict.TestTypedDict.test_required_and_optional) ... ok
 test_strict_loose_and_identity (tests.test_typed_dict.TestTypedDict.test_strict_loose_and_identity) ... ok
@@ -119,17 +139,51 @@ test_public_api (tests.test_union_and_api.TestUnionAndAPI.test_public_api) ... o
 test_union_branches (tests.test_union_and_api.TestUnionAndAPI.test_union_branches) ... ok
 test_union_shapes (tests.test_union_and_api.TestUnionAndAPI.test_union_shapes) ... ok
 test_union_short_circuit (tests.test_union_and_api.TestUnionAndAPI.test_union_short_circuit) ... ok
+test_all_api_type_expressions (tests.test_v2.TestUnifiedPolicy.test_all_api_type_expressions) ... ok
+test_api_error_equivalence (tests.test_v2.TestUnifiedPolicy.test_api_error_equivalence) ... ok
+test_changed_annotation_is_seen_immediately (tests.test_v2.TestUnifiedPolicy.test_changed_annotation_is_seen_immediately) ... ok
+test_field_hints_reused_only_within_one_call (tests.test_v2.TestUnifiedPolicy.test_field_hints_reused_only_within_one_call) ... ok
+test_float_accepts_int_without_conversion (tests.test_v2.TestUnifiedPolicy.test_float_accepts_int_without_conversion) ... ok
+test_float_dataclass (tests.test_v2.TestUnifiedPolicy.test_float_dataclass) ... ok
+test_initvar_left_to_python (tests.test_v2.TestUnifiedPolicy.test_initvar_left_to_python) ... ok
+test_invalid_default_factory_and_replace (tests.test_v2.TestUnifiedPolicy.test_invalid_default_factory_and_replace) ... ok
+test_length_one_sided (tests.test_v2.TestUnifiedPolicy.test_length_one_sided) ... ok
+test_newtype_requires_explicit_branding (tests.test_v2.TestUnifiedPolicy.test_newtype_requires_explicit_branding) ... ok
+test_no_dataclass_shape_or_check_on_dict (tests.test_v2.TestUnifiedPolicy.test_no_dataclass_shape_or_check_on_dict) ... ok
+test_range_one_sided (tests.test_v2.TestUnifiedPolicy.test_range_one_sided) ... ok
+test_sets_and_frozensets (tests.test_v2.TestUnifiedPolicy.test_sets_and_frozensets) ... ok
+test_strict_float (tests.test_v2.TestUnifiedPolicy.test_strict_float) ... ok
+test_type_statement_aliases (tests.test_v2.TestUnifiedPolicy.test_type_statement_aliases) ... ok
+test_union_diagnostics_and_budget (tests.test_v2.TestUnifiedPolicy.test_union_diagnostics_and_budget) ... ok
+test_unknown_metadata_ignored_even_unhashable (tests.test_v2.TestUnifiedPolicy.test_unknown_metadata_ignored_even_unhashable) ... ok
 
 ----------------------------------------------------------------------
-Ran 119 tests in 0.235s
+Ran 149 tests in 0.682s
 
 OK (skipped=1)
 
+Standard-library-only mode (python -S):
+----------------------------------------------------------------------
+Ran 149 tests in 0.659s
+
+OK (skipped=1)
+
+Branch coverage:
+----------------------------------------------------------------------
+Ran 149 tests in 2.486s
+
+OK (skipped=1)
 Name                Stmts   Miss Branch BrPart  Cover   Missing
 ---------------------------------------------------------------
-mini_validator.py     324      2    174      2    99%   155, 174
+mini_validator.py     257      1    124      1    99%   162
 ---------------------------------------------------------------
-TOTAL                 324      2    174      2    99%
+TOTAL                 257      1    124      1    99%
 
-Static type checks: NOT RUN. mypy and pyright are not installed; package installation failed in this environment.
-CI is configured for mypy, Pyright and Python 3.11–3.15. Other Python versions are not verified locally.
+Microbenchmark (best of five runs; current environment):
+plain dataclass: 0.139 us/call
+validated dataclass: 13.384 us/call
+1,000 TypedDict records: 4427.557 us/call
+
+Static typing: mypy and pyright not installed; not run. CI includes contracts.
+Other Python versions: not run locally. CI matrix configured for 3.11–3.15.
+MIT license retained. No GitHub upload performed.

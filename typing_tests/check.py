@@ -19,4 +19,4 @@ for command in commands:
     output = failed.stdout + failed.stderr
     print(output)
     if failed.returncode == 0 or not all(f'negative.py:{i}:' in output for i in expected):
-        raise SystemExit('Expected errors were not reported on both marked lines')
+        raise SystemExit('Expected errors were not reported on all marked lines')

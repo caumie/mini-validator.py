@@ -32,3 +32,24 @@ def checks(raw: object, instance: object) -> None:
     if is_valid(instance, Period):
         assert_type(instance, Period)
     assert_type(require(int, 1), int)
+
+
+# PEP 747: type expressions, not only classes.
+from typing import NewType
+from mini_validator import StrictFloat
+
+EmployeeId = NewType('EmployeeId', int)
+Positive = Annotated[int, Range(minimum=1)]
+
+def composite_checks(raw: object, other: object) -> None:
+    assert_type(require(list[Employee], raw), list[Employee])
+    assert_type(require(int | str, other), int | str)
+    assert_type(require(Positive, other), int)
+    assert_type(require(StrictFloat, other), float)
+    assert_type(EmployeeId(require(int, other)), EmployeeId)
+    assert_type(require(frozenset[int], other), frozenset[int])
+    if is_valid(raw, list[Employee]):
+        assert_type(raw, list[Employee])
+        assert_type(raw[0]['id'], int)
+    if is_valid(other, int | str):
+        assert_type(other, int | str)
