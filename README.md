@@ -69,7 +69,7 @@ from mini_validator import Length, Range, StrictInt, require
 class Product(TypedDict):
     id: StrictInt
     name: Annotated[str, Length(1, 100)]
-    stock: Annotated[StrictInt, Range(minimum=0)]
+    stock: Annotated[StrictInt, Range(0, None)]
 
 
 response_body = '[{"id": 1, "name": "Apple", "stock": 10}]'
@@ -168,24 +168,24 @@ Union は候補ごとに最初の失敗で次へ進み、どれかが成功す�
 
 | 制約 | 判定方法 | エラーコード |
 | --- | --- | --- |
-| `Range(minimum=None, maximum=None)` | 数値が指定範囲内 | `range` |
-| `Length(minimum=None, maximum=None)` | `len(value)` が指定範囲内 | `length` |
+| `Range(minimum, maximum)` | 数値が指定範囲内 | `range` |
+| `Length(minimum, maximum)` | `len(value)` が指定範囲内 | `length` |
 | `Pattern(pattern)` | 正規表現が文字列全体に一致 | `pattern` |
 | `Strict(expected_type)` | 実行時の型が指定したクラスと同一 | `strict` |
 | `Check(predicate, code="check")` | `predicate(value)` が `True` を返す | 指定した `code` |
 
 ### Range と Length の境界
 
-上下限を含みます。**位置引数が1つなら下限**です。上限だけを指定するときは `maximum=` を使います。
+上下限を含みます。**下限と上限の2引数を指定し、制限のない側には `None` を渡します。**
 
 | 条件 | 数値 | 文字数・要素数 |
 | --- | --- | --- |
-| 10以上 | `Range(10)` | `Length(10)` |
-| 10以下 | `Range(maximum=10)` | `Length(maximum=10)` |
+| 10以上 | `Range(10, None)` | `Length(10, None)` |
+| 10以下 | `Range(None, 10)` | `Length(None, 10)` |
 | 1以上10以下 | `Range(1, 10)` | `Length(1, 10)` |
 | ちょうど10 | `Range(10, 10)` | `Length(10, 10)` |
 
-上下限の少なくとも一方を指定してください。上下限が逆の場合や境界値が不正な場合は
+両方に `None` を指定した場合、上下限が逆の場合や境界値が不正な場合は
 `ValueError` が発生します。`Length` の境界は0以上の整数です。
 `Range` は `int`、`float`、`Decimal` の境界を受け付け、無限大も指定できます。
 NaN を境界に指定すると `ValueError`、検証対象に渡すと `range` になります。
@@ -267,13 +267,13 @@ from typing import Annotated, TypedDict
 from mini_validator import Closed, Range, StrictInt, ValidationError, require, validated
 
 class OrderInput(TypedDict):
-    quantity: Annotated[StrictInt, Range(minimum=1)]
+    quantity: Annotated[StrictInt, Range(1, None)]
 
 
 @validated
 @dataclass(frozen=True, slots=True)
 class Order:
-    quantity: Annotated[StrictInt, Range(minimum=1)]
+    quantity: Annotated[StrictInt, Range(1, None)]
 
 
 data = require({"quantity": 2}, Annotated[OrderInput, Closed])
@@ -331,7 +331,7 @@ from mini_validator import Check, Closed, Range, StrictInt, validate
 
 class LineItem(TypedDict):
     quantity: Annotated[StrictInt, Range(1, 99)]
-    unit_price: Annotated[float, Check(math.isfinite, "finite"), Range(minimum=0)]
+    unit_price: Annotated[float, Check(math.isfinite, "finite"), Range(0, None)]
 
 
 data = {"quantity": True, "unit_price": float("inf"), "approved": True}

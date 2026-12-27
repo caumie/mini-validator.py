@@ -117,8 +117,8 @@ def _between(value, minimum, maximum):
     return (minimum is None or minimum <= value) and (maximum is None or value <= maximum)
 
 
-def Range(minimum: float | Decimal | None = None, maximum: float | Decimal | None = None) -> Check:
-    """上下限を含む数値範囲を指定します。Range(10) は 10 以上です。"""
+def Range(minimum: float | Decimal | None, maximum: float | Decimal | None) -> Check:
+    """上下限を含む数値範囲を指定します。制限のない側には None を渡します。"""
 
     def valid_bound(value):
         return isinstance(value, (int, float, Decimal)) and not _is_nan(value)
@@ -130,8 +130,8 @@ def Range(minimum: float | Decimal | None = None, maximum: float | Decimal | Non
     return Check(in_range, "range")
 
 
-def Length(minimum: int | None = None, maximum: int | None = None) -> Check:
-    """len(value) の上下限を指定します。Length(10) は長さ 10 以上です。"""
+def Length(minimum: int | None, maximum: int | None) -> Check:
+    """len(value) の上下限を指定します。制限のない側には None を渡します。"""
     _bounds(minimum, maximum, lambda v: isinstance(v, int) and v >= 0)
     return Check(lambda v: _between(len(v), minimum, maximum), "length")
 

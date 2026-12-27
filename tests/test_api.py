@@ -43,7 +43,7 @@ class TestAPI(unittest.TestCase):
         for schema, v in [
             (list[Employee], [{"id": 1}]),
             (int | str, "x"),
-            (Annotated[int, mv.Range(minimum=1)], 1),
+            (Annotated[int, mv.Range(1, None)], 1),
             (tuple[int, ...], (1, 2)),
             (dict[str, int], {"x": 1}),
             (None, None),

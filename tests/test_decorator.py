@@ -386,7 +386,7 @@ class TestDecorator(unittest.TestCase):
         @mv.validated
         @dataclass(frozen=True, slots=True)
         class Data:
-            raw: InitVar[Annotated[int, mv.Range(minimum=1)]] = 2
+            raw: InitVar[Annotated[int, mv.Range(1, None)]] = 2
             derived: int = field(init=False)
 
             def __post_init__(self, raw):

@@ -202,13 +202,13 @@ class TestTypedDict(unittest.TestCase):
         ns = {"typing": typing, "Range": Range}
         exec(
             """
-type Opt = typing.NotRequired[typing.Annotated[int, Range(1)]]
+type Opt = typing.NotRequired[typing.Annotated[int, Range(1, None)]]
 type Req = typing.Required[str]
 """,
             ns,
         )
         optional = ns["Opt"]
-        fields = {"x": Annotated[optional, Range(maximum=3)], "y": ns["Req"]}
+        fields = {"x": Annotated[optional, Range(None, 3)], "y": ns["Req"]}
         if hasattr(typing, "ReadOnly"):
             fields["x"] = typing.TypeAliasType("Frozen", typing.ReadOnly[fields["x"]])
         DefaultRequired = TypedDict("DefaultRequired", fields)

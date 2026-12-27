@@ -45,7 +45,7 @@ from typing import NewType
 from mini_validator import StrictFloat
 
 EmployeeId = NewType("EmployeeId", int)
-Positive = Annotated[int, Range(minimum=1)]
+Positive = Annotated[int, Range(1, None)]
 
 
 def composite_checks(raw: object, other: object) -> None:

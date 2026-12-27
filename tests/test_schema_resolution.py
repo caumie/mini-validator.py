@@ -96,7 +96,7 @@ type Cycle = typing.NotRequired[Cycle]
         aliases = {"mv": mv, "Employee": Employee, "Annotated": Annotated}
         exec(
             """
-type Positive = Annotated[int, mv.Range(minimum=1)]
+type Positive = Annotated[int, mv.Range(1, None)]
 type Tree = int | list[Tree]
 type Exact = mv.StrictFloat
 type AliasDict = Employee

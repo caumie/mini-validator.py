@@ -135,7 +135,7 @@ class TestCollections(unittest.TestCase):
         self.assertFalse(mv.is_valid({1}, frozenset[int]))
         self.assertEqual(mv.validate({"x"}, set[int]), [{"path": "${0}", "code": "type"}])
         self.assertFalse(mv.is_valid(frozenset({False}), frozenset[mv.StrictInt]))
-        self.assertFalse(mv.is_valid(set(), Annotated[set[int], mv.Length(minimum=1)]))
+        self.assertFalse(mv.is_valid(set(), Annotated[set[int], mv.Length(1, None)]))
 
     def test_container_subclasses_validate_items(self):
         class Items(list):

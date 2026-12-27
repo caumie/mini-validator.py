@@ -131,8 +131,8 @@ class TestConstraints(unittest.TestCase):
 
         for value in (Number("nan"), Amount("NaN"), Amount("sNaN")):
             with self.assertRaises(ValueError):
-                mv.Range(value)
-            self.assertFalse(mv.Range(0).predicate(value))
+                mv.Range(value, None)
+            self.assertFalse(mv.Range(0, None).predicate(value))
         self.assertTrue(mv.Range(Amount("1"), Number(5)).predicate(2))
 
     def test_strict_float(self):
@@ -148,23 +148,27 @@ class TestConstraints(unittest.TestCase):
 
     def test_range_one_sided(self):
         for v, ok in ((-1, False), (0, True), (10**1000, True)):
-            self.assertEqual(mv.is_valid(v, Annotated[int, mv.Range(minimum=0)]), ok)
-        self.assertTrue(mv.is_valid(Decimal("-1"), Annotated[Decimal, mv.Range(maximum=0)]))
-        self.assertFalse(mv.is_valid(1, Annotated[float, mv.Range(maximum=0)]))
+            self.assertEqual(mv.is_valid(v, Annotated[int, mv.Range(0, None)]), ok)
+        self.assertTrue(mv.is_valid(Decimal("-1"), Annotated[Decimal, mv.Range(None, 0)]))
+        self.assertFalse(mv.is_valid(1, Annotated[float, mv.Range(None, 0)]))
 
     def test_length_one_sided(self):
-        self.assertTrue(mv.is_valid("a", Annotated[str, mv.Length(minimum=1)]))
-        self.assertFalse(mv.is_valid("", Annotated[str, mv.Length(minimum=1)]))
-        self.assertTrue(mv.is_valid([], Annotated[list[int], mv.Length(maximum=0)]))
-        self.assertFalse(mv.is_valid([1], Annotated[list[int], mv.Length(maximum=0)]))
+        self.assertTrue(mv.is_valid("a", Annotated[str, mv.Length(1, None)]))
+        self.assertFalse(mv.is_valid("", Annotated[str, mv.Length(1, None)]))
+        self.assertTrue(mv.is_valid([], Annotated[list[int], mv.Length(None, 0)]))
+        self.assertFalse(mv.is_valid([1], Annotated[list[int], mv.Length(None, 0)]))
+    def test_invalid_bound_arguments(self):
         for factory in (mv.Range, mv.Length):
+            for bounds in ((), (10,)):
+                with self.subTest(factory=factory, bounds=bounds), self.assertRaises(TypeError):
+                    factory(*bounds)
             with self.assertRaises(ValueError):
-                factory()
+                factory(None, None)
             with self.assertRaises(ValueError):
-                factory(maximum="invalid")
+                factory(None, "invalid")
 
     def test_unknown_metadata_ignored_even_unhashable(self):
-        schema = Annotated[int, {"other": "metadata"}, mv.Range(minimum=0)]
+        schema = Annotated[int, {"other": "metadata"}, mv.Range(0, None)]
         self.assertEqual(mv.require(1, schema), 1)
         self.assertEqual(mv.validate(-1, schema)[0]["code"], "range")
         self.assertEqual(mv.validate(1, Annotated[str, "description"])[0]["code"], "type")
