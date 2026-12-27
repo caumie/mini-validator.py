@@ -1,81 +1,132 @@
 import math
+import typing
 import unittest
+from dataclasses import dataclass
+from decimal import Decimal
 from enum import Enum
-from typing import Annotated, Any, Literal
-from mini_validator import validate, Length, Range, Pattern, Check
+from typing import Annotated, Any, Literal, Protocol, TypedDict, runtime_checkable
+
+import mini_validator as mv
+from mini_validator import validate
 
 
 class Color(Enum):
-    RED = 'red'
+    RED = "red"
 
 
-class IntChild(int):
-    pass
+class Entry(TypedDict):
+    number: int
+
+
+@runtime_checkable
+class Sized(Protocol):
+    def __len__(self) -> int: ...
 
 
 class TestPrimitives(unittest.TestCase):
     def test_primitive_success(self):
-        for schema, value in [(str, ''), (str, '日本語'), (int, -1), (int, 0),
-                              (int, 10**100), (float, 0.0), (bool, False),
-                              (bool, True), (bytes, b''), (None, None),
-                              (type(None), None), (Color, Color.RED)]:
+        for schema, value in [
+            (str, ""),
+            (str, "日本語"),
+            (int, -1),
+            (int, 0),
+            (int, 10**100),
+            (float, 0.0),
+            (bool, False),
+            (bool, True),
+            (bytes, b""),
+            (None, None),
+            (type(None), None),
+            (Color, Color.RED),
+        ]:
             with self.subTest(schema=schema, value=value):
-                self.assertEqual(validate(schema, value), [])
+                self.assertEqual(validate(value, schema), [])
 
     def test_no_coercion(self):
-        for schema, value in [(int, True), (int, 1.0), (int, '1'),
-                              (int, IntChild(1)), (float, '1.0'),
-                              (bool, 1), (bool, 'true'), (str, b'x'),
-                              (bytes, 'x'), (None, ''), (Color, 'red')]:
+        for schema, value in [
+            (int, 1.0),
+            (int, "1"),
+            (float, "1.0"),
+            (bool, 1),
+            (bool, "true"),
+            (str, b"x"),
+            (bytes, "x"),
+            (None, ""),
+            (Color, "red"),
+        ]:
             with self.subTest(schema=schema, value=value):
-                self.assertEqual(validate(schema, value), [{'path': '$', 'code': 'type'}])
+                self.assertEqual(validate(value, schema), [{"path": "$", "code": "type"}])
 
     def test_any(self):
         for value in [None, True, 0, [], {}, object()]:
-            self.assertEqual(validate(Any, value), [])
+            self.assertEqual(validate(value, Any), [])
 
     def test_literals_strict_equality(self):
-        for schema, value, ok in [(Literal[0], False, False), (Literal[1], 1.0, False),
-                                  (Literal[True], 1, False), (Literal[None], None, True),
-                                  (Literal['a', 'b'], 'a', True), (Literal['a', 'b'], 'A', False),
-                                  (Literal[Color.RED], Color.RED, True)]:
+        for schema, value, ok in [
+            (Literal[0], False, False),
+            (Literal[1], 1.0, False),
+            (Literal[True], 1, False),
+            (Literal[None], None, True),
+            (Literal["a", "b"], "a", True),
+            (Literal["a", "b"], "A", False),
+            (Literal[Color.RED], Color.RED, True),
+        ]:
             with self.subTest(schema=schema, value=value):
-                self.assertEqual(validate(schema, value), [] if ok else [{'path': '$', 'code': 'literal'}])
+                self.assertEqual(
+                    validate(value, schema), [] if ok else [{"path": "$", "code": "literal"}]
+                )
 
-    def test_length_inclusive_unicode(self):
-        schema = Annotated[str, Length(1, 2)]
-        for value, ok in [('', False), ('あ', True), ('😀字', True), ('abc', False)]:
-            self.assertEqual(not validate(schema, value), ok)
+    def test_exact_types(self):
+        for base, strict, value in (
+            (int, mv.StrictInt, True),
+            (float, mv.StrictFloat, type("Number", (float,), {})(1)),
+            (str, mv.StrictStr, type("Name", (str,), {})("a")),
+            (bytes, mv.StrictBytes, type("Data", (bytes,), {})()),
+        ):
+            with self.subTest(base=base):
+                self.assertTrue(mv.is_valid(value, base))
+                self.assertEqual(mv.validate(value, strict), [{"path": "$", "code": "strict"}])
+        self.assertTrue(mv.is_valid(False, mv.StrictBool))
+        self.assertFalse(mv.is_valid(0, mv.StrictBool))
 
-    def test_range_inclusive(self):
-        schema = Annotated[int, Range(-2, 2)]
-        for value, ok in [(-3, False), (-2, True), (0, True), (2, True), (3, False)]:
-            self.assertEqual(not validate(schema, value), ok)
+    def test_protocol_and_strict(self):
+        self.assertTrue(mv.is_valid([], Sized))
+        self.assertFalse(mv.is_valid(1, Sized))
+        for invalid in (Sized, Protocol, typing.Any, Entry, list[int], (int,)):
+            with self.subTest(invalid=invalid), self.assertRaises(mv.SchemaError):
+                mv.Strict(invalid)
 
-    def test_float_special_values_rejected(self):
-        schema = Annotated[float, Range(-1, 1)]
-        for value in [math.nan, math.inf, -math.inf]:
-            self.assertEqual(validate(float, value), [{'path': '$', 'code': 'finite'}])
-            self.assertEqual(validate(schema, value), [{'path': '$', 'code': 'finite'}])
-        finite = Annotated[float, Check(math.isfinite, 'finite')]
-        self.assertEqual(validate(finite, math.nan), [{'path': '$', 'code': 'finite'}])
+    def test_float_rejects_int_without_conversion(self):
+        for v in (0.0, -0.0, 1.5):
+            self.assertIs(mv.require(v, float), v)
+        for v in (0, 1, -1, 10**1000, True, False, "1", Decimal("1"), 1j):
+            self.assertFalse(mv.is_valid(v, float))
+        for v in (math.nan, math.inf, -math.inf):
+            self.assertEqual(mv.validate(v, float), [])
 
-    def test_pattern_fullmatch_and_repeat(self):
-        schema = Annotated[str, Pattern(r'[A-Z]{2}[0-9]')]
-        for _ in range(2):
-            for value, ok in [('AB1', True), ('xAB1', False), ('AB1\n', False), ('AB１', False)]:
-                self.assertEqual(not validate(schema, value), ok)
+    def test_strict_is_an_ordinary_check(self):
+        self.assertEqual(
+            mv.validate(1, Annotated[int, mv.Strict(float)]), [{"path": "$", "code": "strict"}]
+        )
 
-    def test_multiple_constraints_order(self):
-        schema = Annotated[str, Length(2, 4), Pattern('[A-Z]+')]
-        self.assertEqual(validate(schema, 'x'), [{'path': '$', 'code': 'length'}, {'path': '$', 'code': 'pattern'}])
+    def test_dataclass_strict_identity(self):
+        @dataclass
+        class Item:
+            id: int
 
-    def test_invalid_constraints(self):
-        import re
-        for args in [(-1, 2), (3, 2)]:
-            with self.assertRaises(ValueError):
-                Length(*args)
-        with self.assertRaises(ValueError):
-            Range(2, 1)
-        with self.assertRaises(re.error):
-            Pattern('[')
+        class Fake:
+            id = 1
+
+            @property
+            def __class__(self):
+                return Item
+
+        fake = Fake()
+        self.assertTrue(isinstance(fake, Item))
+        self.assertTrue(mv.is_valid(fake, Item))
+        self.assertFalse(mv.is_valid(fake, Annotated[Item, mv.Strict(Item)]))
+
+    def test_any_does_not_traverse_cycles(self):
+        value = []
+        value.append(value)
+        self.assertEqual(validate(value, Any), [])
